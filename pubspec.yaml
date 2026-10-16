@@ -1,0 +1,36 @@
+name: ufikile
+description: "Ultra-modern, offline-first personal safety companion app tailored for South Africa."
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.0.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  # State Management
+  provider: ^6.1.1
+
+  # Location & Geocoding
+  geolocator: ^10.1.0
+  geocoding: ^2.1.1
+
+  # Native Integrations & Hardware
+  url_launcher: ^6.2.1
+  sensors_plus: ^4.0.2
+  vibration: ^1.8.1
+
+  # Local Persistence & Utilities
+  shared_preferences: ^2.2.2
+  google_fonts: ^6.1.0
+  intl: ^0.19.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^3.0.0
+
+flutter:
+  uses-material-design: true
