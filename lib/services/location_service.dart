@@ -1,70 +1,42 @@
 import 'package:geolocator/geolocator.dart';
 import 'package:geocoding/geocoding.dart';
 
-/// Handles raw GPS tracking, permissions, and offline location formatting.
 class LocationService {
-  /// Checks and requests location permissions. Returns true if granted.
-  Future<bool> requestLocationPermission() async {
+  Future<Position> getCurrentLocation() async {
     bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
-    if (!serviceEnabled) {
-      return false;
-    }
+    if (!serviceEnabled) throw Exception('Location services are disabled.');
 
     LocationPermission permission = await Geolocator.checkPermission();
     if (permission == LocationPermission.denied) {
       permission = await Geolocator.requestPermission();
       if (permission == LocationPermission.denied) {
-        return false;
+        throw Exception('Location permissions are denied');
       }
     }
-
     if (permission == LocationPermission.deniedForever) {
-      return false;
+      throw Exception('Location permissions are permanently denied');
     }
-
-    return true;
+    return await Geolocator.getCurrentPosition(desiredAccuracy: LocationAccuracy.high);
   }
 
-  /// Gets current high-accuracy GPS coordinates.
-  Future<Position?> getCurrentPosition() async {
+  Future<String?> getCurrentLocationName() async {
     try {
-      final hasPermission = await requestLocationPermission();
-      if (!hasPermission) return null;
-
-      return await Geolocator.getCurrentPosition(
-        desiredAccuracy: LocationAccuracy.high,
-        timeLimit: const Duration(seconds: 10),
-      );
-    } catch (e) {
-      // Fallback to last known position if current fix times out
-      return await Geolocator.getLastKnownPosition();
-    }
-  }
-
-  /// Performs local reverse geocoding (Lat/Lng -> Street Address).
-  /// Returns a clean address string or raw coordinates if offline/unavailable.
-  Future<String> getReadableAddress(double latitude, double longitude) async {
-    try {
-      List<Placemark> placemarks = await placemarkFromCoordinates(latitude, longitude);
+      final position = await getCurrentLocation();
+      final placemarks = await placemarkFromCoordinates(position.latitude, position.longitude);
       if (placemarks.isNotEmpty) {
         final place = placemarks.first;
-        final street = place.street ?? place.thoroughfare ?? '';
-        final locality = place.locality ?? place.subLocality ?? '';
-        
-        if (street.isNotEmpty && locality.isNotEmpty) {
-          return "$street, $locality";
-        } else if (locality.isNotEmpty) {
-          return locality;
-        }
+        return '${place.street}, ${place.locality}';
       }
-    } catch (_) {
-      // Offline fallback: geocoding lookup failed
-    }
-    return "GPS: ${latitude.toStringAsFixed(5)}, ${longitude.toStringAsFixed(5)}";
+    } catch (_) {}
+    return null;
   }
 
-  /// Constructs a zero-dependency Google Maps URL string.
-  String generateGoogleMapsUrl(double latitude, double longitude) {
-    return "https://maps.google.com/?q=$latitude,$longitude";
+  Future<String> getLocationUrl() async {
+    try {
+      final pos = await getCurrentLocation();
+      return 'https://maps.google.com/?q=${pos.latitude},${pos.longitude}';
+    } catch (_) {
+      return 'Location unavailable';
+    }
   }
 }
