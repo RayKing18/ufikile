@@ -19,8 +19,8 @@ dependencies:
 
   # Native Integrations & Hardware
   url_launcher: ^6.2.1
-  sensors_plus: ^4.0.2
-  vibration: ^1.8.1
+  sensors_plus: ^6.1.1
+  vibration: ^2.0.0
 
   # Local Persistence & Utilities
   shared_preferences: ^2.2.2
