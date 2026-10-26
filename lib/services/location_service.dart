@@ -1,28 +1,32 @@
 import 'package:geolocator/geolocator.dart';
 
 class LocationService {
-  static Future<Position> getCurrentLocation() async {
-    bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
-    if (!serviceEnabled) {
-      throw Exception('Location services are disabled.');
-    }
+  static Future<String> getFastLocationUrl() async {
+    try {
+      bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
+      if (!serviceEnabled) return "GPS Disabled on device";
 
-    LocationPermission permission = await Geolocator.checkPermission();
-    if (permission == LocationPermission.denied) {
-      permission = await Geolocator.requestPermission();
+      LocationPermission permission = await Geolocator.checkPermission();
       if (permission == LocationPermission.denied) {
-        throw Exception('Location permissions are denied.');
+        permission = await Geolocator.requestPermission();
+        if (permission == LocationPermission.denied) return "GPS Permission Denied";
       }
-    }
 
-    if (permission == LocationPermission.deniedForever) {
-      throw Exception('Location permissions are permanently denied.');
-    }
+      // 1. Try fast last-known position first (0ms delay)
+      Position? lastPos = await Geolocator.getLastKnownPosition();
+      if (lastPos != null) {
+        return buildGoogleMapsUrl(lastPos.latitude, lastPos.longitude);
+      }
 
-    return await Geolocator.getCurrentPosition(
-      desiredAccuracy: LocationAccuracy.high,
-      timeLimit: const Duration(seconds: 10),
-    );
+      // 2. Fallback to quick current position with a strict 3-second timeout
+      Position pos = await Geolocator.getCurrentPosition(
+        desiredAccuracy: LocationAccuracy.medium,
+        timeLimit: const Duration(seconds: 3),
+      );
+      return buildGoogleMapsUrl(pos.latitude, pos.longitude);
+    } catch (_) {
+      return "Location pending satellite lock...";
+    }
   }
 
   static String buildGoogleMapsUrl(double latitude, double longitude) {

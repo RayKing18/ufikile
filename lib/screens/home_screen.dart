@@ -28,6 +28,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _requestPermissions() async {
     await [
       Permission.sms,
+      Permission.location,
       Permission.locationWhenInUse,
     ].request();
   }
@@ -87,62 +88,68 @@ class _HomeScreenState extends State<HomeScreen> {
       isScrollControlled: true,
       backgroundColor: AppTheme.deepCharcoal,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (context) => Padding(
-        padding: EdgeInsets.only(
-          left: 24,
-          right: 24,
-          top: 24,
-          bottom: MediaQuery.of(context).viewInsets.bottom + 24,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              "WHERE ARE YOU GOING?",
-              style: GoogleFonts.inter(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.white),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: destinationController,
-              style: const TextStyle(color: Colors.white),
-              decoration: InputDecoration(
-                labelText: "Destination Name",
-                labelStyle: const TextStyle(color: AppTheme.mediumGrey),
-                focusedBorder: const OutlineInputBorder(borderSide: BorderSide(color: AppTheme.electricLime)),
-                enabledBorder: OutlineInputBorder(borderSide: BorderSide(color: AppTheme.mediumGrey.withValues(alpha: 0.5))),
+      builder: (context) => StatefulBuilder(
+        builder: (context, setModalState) => Padding(
+          padding: EdgeInsets.only(
+            left: 24,
+            right: 24,
+            top: 24,
+            bottom: MediaQuery.of(context).viewInsets.bottom + 24,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                "WHERE ARE YOU GOING?",
+                style: GoogleFonts.inter(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.white),
               ),
-            ),
-            const SizedBox(height: 12),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-              children: ["Home", "Work", "Campus", "Store"].map((preset) {
-                return ActionChip(
-                  label: Text(preset, style: const TextStyle(color: Colors.white, fontSize: 12)),
-                  backgroundColor: AppTheme.pitchBlack,
-                  onPressed: () => destinationController.text = preset,
-                );
-              }).toList(),
-            ),
-            const SizedBox(height: 20),
-            ElectricButton(
-              text: "CONFIRM & START TRIP",
-              icon: Icons.send_rounded,
-              backgroundColor: AppTheme.electricLime,
-              textColor: AppTheme.pitchBlack,
-              onPressed: () {
-                final dest = destinationController.text.trim().isNotEmpty ? destinationController.text.trim() : "their destination";
-                Navigator.pop(context);
-                walkProvider.startWalk(
-                  durationMinutes: _durationMinutes.toInt(),
-                  destination: dest,
-                  userName: settingsProvider.userName,
-                  contacts: contactsProvider.contacts,
-                );
-                Navigator.pushReplacementNamed(context, '/active-walk');
-              },
-            ),
-          ],
+              const SizedBox(height: 12),
+              TextField(
+                controller: destinationController,
+                style: const TextStyle(color: Colors.white),
+                decoration: InputDecoration(
+                  labelText: "Destination Name",
+                  labelStyle: const TextStyle(color: AppTheme.mediumGrey),
+                  focusedBorder: const OutlineInputBorder(borderSide: BorderSide(color: AppTheme.electricLime)),
+                  enabledBorder: OutlineInputBorder(borderSide: BorderSide(color: AppTheme.mediumGrey.withValues(alpha: 0.5))),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: ["Home", "Work", "Campus", "Store"].map((preset) {
+                  return ActionChip(
+                    label: Text(preset, style: const TextStyle(color: Colors.white, fontSize: 12)),
+                    backgroundColor: AppTheme.pitchBlack,
+                    onPressed: () {
+                      setModalState(() {
+                        destinationController.text = preset;
+                      });
+                    },
+                  );
+                }).toList(),
+              ),
+              const SizedBox(height: 20),
+              ElectricButton(
+                text: "CONFIRM & START TRIP",
+                icon: Icons.send_rounded,
+                backgroundColor: AppTheme.electricLime,
+                textColor: AppTheme.pitchBlack,
+                onPressed: () {
+                  final dest = destinationController.text.trim().isNotEmpty ? destinationController.text.trim() : "their location";
+                  Navigator.pop(context);
+                  walkProvider.startWalk(
+                    durationMinutes: _durationMinutes.toInt(),
+                    destination: dest,
+                    userName: settingsProvider.userName,
+                    contacts: contactsProvider.contacts,
+                  );
+                  Navigator.pushReplacementNamed(context, '/active-walk');
+                },
+              ),
+            ],
+          ),
         ),
       ),
     );

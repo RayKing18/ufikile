@@ -35,19 +35,13 @@ class WalkProvider extends ChangeNotifier {
     _isGracePeriod = false;
     _remainingSeconds = durationMinutes * 60;
     
-    // Auto-SMS: Journey Start
-    String displayName = userName.isNotEmpty ? userName : "Your safety contact";
-    for (Contact contact in contacts) {
-      String msg = "$displayName has started a walk/travel to $destination (estimated duration $durationMinutes mins). They have set you as their safety contact.";
-      SmsService.sendDirectSms(contact.phoneNumber, msg);
-    }
+    String displayName = userName.trim().isNotEmpty ? userName.trim() : "Your contact";
+    String destText = destination.trim().isNotEmpty ? destination.trim() : "their location";
 
-    String? startLoc;
-    try {
-      final pos = await LocationService.getCurrentLocation();
-      startLoc = LocationService.buildGoogleMapsUrl(pos.latitude, pos.longitude);
-    } catch (_) {
-      startLoc = "Offline GPS location pending...";
+    // 1. INSTANT SMS DISPATCH (No waiting for GPS)
+    for (Contact contact in contacts) {
+      String msg = "$displayName has started a walk/travel to $destText (estimated duration $durationMinutes mins). They have set you as their safety contact.";
+      SmsService.sendDirectSms(contact.phoneNumber, msg);
     }
 
     _activeWalk = WalkRecord(
@@ -55,11 +49,25 @@ class WalkProvider extends ChangeNotifier {
       startTime: DateTime.now(),
       plannedDuration: Duration(minutes: durationMinutes),
       status: WalkStatus.active,
-      startLocation: startLoc,
+      startLocation: "Acquiring location...",
     );
 
     _startTimer(displayName, contacts);
     notifyListeners();
+
+    // 2. Fetch fast GPS in background
+    LocationService.getFastLocationUrl().then((locUrl) {
+      if (_activeWalk != null) {
+        _activeWalk = WalkRecord(
+          id: _activeWalk!.id,
+          startTime: _activeWalk!.startTime,
+          plannedDuration: _activeWalk!.plannedDuration,
+          status: _activeWalk!.status,
+          startLocation: locUrl,
+        );
+        notifyListeners();
+      }
+    });
   }
 
   void _startTimer(String userName, List<Contact> contacts) {
@@ -68,7 +76,6 @@ class WalkProvider extends ChangeNotifier {
       if (_remainingSeconds > 0) {
         _remainingSeconds--;
         
-        // Haptic check-in vibration every 2 minutes
         if (_remainingSeconds % 120 == 0 && !_isGracePeriod && _remainingSeconds > 0) {
           Vibration.hasVibrator().then((hasVibe) {
             if (hasVibe == true) Vibration.vibrate(duration: 400);
@@ -91,9 +98,9 @@ class WalkProvider extends ChangeNotifier {
     _isGracePeriod = true;
     _remainingSeconds = 60;
     
-    // Auto-SMS: Non-response to checkup
-    String displayName = userName.isNotEmpty ? userName : "The user";
+    String displayName = userName.trim().isNotEmpty ? userName.trim() : "The user";
     String nonResponseMsg = "SAFETY ALERT (UFIKILE): $displayName did not respond to their safety checkup! Please contact them immediately and check on them.";
+    
     for (Contact contact in contacts) {
       SmsService.sendDirectSms(contact.phoneNumber, nonResponseMsg);
     }
@@ -131,9 +138,9 @@ class WalkProvider extends ChangeNotifier {
   }) async {
     _timer?.cancel();
     
-    String displayName = userName.isNotEmpty ? userName : "Your contact";
+    String displayName = userName.trim().isNotEmpty ? userName.trim() : "Your contact";
     for (Contact contact in contacts) {
-      String rel = contact.relationship.isNotEmpty ? contact.relationship : "contact";
+      String rel = contact.relationship.trim().isNotEmpty ? contact.relationship.trim() : "contact";
       String safeMsg = "Your $rel $displayName has arrived safely at their location! Thank you.";
       SmsService.sendDirectSms(contact.phoneNumber, safeMsg);
     }
@@ -165,16 +172,14 @@ class WalkProvider extends ChangeNotifier {
     required List<Contact> contacts,
   }) async {
     _timer?.cancel();
-    
-    String panicLocation = "Location unverified.";
-    try {
-      final pos = await LocationService.getCurrentLocation();
-      panicLocation = LocationService.buildGoogleMapsUrl(pos.latitude, pos.longitude);
-    } catch (_) {}
+    String displayName = userName.trim().isNotEmpty ? userName.trim() : "Your contact";
 
-    String displayName = userName.isNotEmpty ? userName : "Your contact";
+    // 1. Fetch GPS location rapidly
+    String panicLocation = await LocationService.getFastLocationUrl();
+
+    // 2. DISPATCH EMERGENCY SMS IMMEDIATELY
     for (Contact contact in contacts) {
-      String rel = contact.relationship.isNotEmpty ? contact.relationship : "contact";
+      String rel = contact.relationship.trim().isNotEmpty ? contact.relationship.trim() : "contact";
       String panicMsg = "EMERGENCY ALERT! Your $rel $displayName requested immediate help! GPS location: $panicLocation";
       SmsService.sendDirectSms(contact.phoneNumber, panicMsg);
     }
