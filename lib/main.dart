@@ -1,42 +1,38 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
 import 'core/theme/app_theme.dart';
 import 'providers/contacts_provider.dart';
-import 'providers/settings_provider.dart';
 import 'providers/walk_provider.dart';
+import 'providers/settings_provider.dart';
+import 'services/storage_service.dart';
+import 'services/shake_service.dart';
+import 'screens/home_screen.dart';
 import 'screens/active_walk_screen.dart';
+import 'screens/warning_screen.dart';
+import 'screens/panic_screen.dart';
 import 'screens/contacts_screen.dart';
 import 'screens/history_screen.dart';
-import 'screens/home_screen.dart';
-import 'screens/panic_screen.dart';
-import 'screens/warning_screen.dart';
-import 'services/location_service.dart';
-import 'services/shake_service.dart';
-import 'services/sms_service.dart';
-import 'services/storage_service.dart';
+
+final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   
-  // Enforce portrait mode for safety UI integrity
-  await SystemChrome.setPreferredOrientations([
-    DeviceOrientation.portraitUp,
-    DeviceOrientation.portraitDown,
-  ]);
+  WakelockPlus.enable();
 
-  final storageService = await StorageService.init();
-  final locationService = LocationService();
-  final smsService = SmsService();
-  final shakeService = ShakeService();
+  final prefs = await SharedPreferences.getInstance();
+  final storageService = StorageService(prefs);
 
   runApp(
     MultiProvider(
       providers: [
-        ChangeNotifierProvider(create: (_) => ContactsProvider(storageService)),
-        ChangeNotifierProvider(create: (_) => WalkProvider(storageService, locationService, smsService)),
         ChangeNotifierProvider(create: (_) => SettingsProvider(storageService)),
-        Provider.value(value: shakeService),
+        ChangeNotifierProvider(create: (_) => ContactsProvider(storageService)),
+        ChangeNotifierProvider(create: (_) => WalkProvider(storageService)),
       ],
       child: const UfikileApp(),
     ),
@@ -51,35 +47,40 @@ class UfikileApp extends StatefulWidget {
 }
 
 class _UfikileAppState extends State<UfikileApp> {
-  final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
+  final ShakeService _shakeService = ShakeService();
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _initShakeListener();
+    _shakeService.startListening(() {
+      final context = navigatorKey.currentContext;
+      if (context != null) {
+        final walkProvider = Provider.of<WalkProvider>(context, listen: false);
+        final contactsProvider = Provider.of<ContactsProvider>(context, listen: false);
+        final settingsProvider = Provider.of<SettingsProvider>(context, listen: false);
+        
+        walkProvider.triggerPanic(
+          userName: settingsProvider.userName,
+          contacts: contactsProvider.contacts,
+        );
+        navigatorKey.currentState?.pushReplacementNamed('/panic');
+      }
     });
   }
 
-  void _initShakeListener() {
-    final shakeService = Provider.of<ShakeService>(context, listen: false);
-    final walkProvider = Provider.of<WalkProvider>(context, listen: false);
-    final contactsProvider = Provider.of<ContactsProvider>(context, listen: false);
-
-    shakeService.startListening(() async {
-      // Trigger emergency panic when hardware shake detected
-      await walkProvider.triggerPanic(contactsProvider.allPhoneNumbers);
-      _navigatorKey.currentState?.pushNamedAndRemoveUntil('/panic', (route) => false);
-    });
+  @override
+  void dispose() {
+    _shakeService.stopListening();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'Ufikile',
-      navigatorKey: _navigatorKey,
-      debugShowCheckedModeBanner: false,
+      navigatorKey: navigatorKey,
       theme: AppTheme.darkTheme,
+      debugShowCheckedModeBanner: false,
       initialRoute: '/',
       routes: {
         '/': (context) => const HomeScreen(),

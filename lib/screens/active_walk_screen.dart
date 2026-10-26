@@ -1,87 +1,104 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
+import 'package:google_fonts/google_fonts.dart';
 import '../core/theme/app_theme.dart';
-import '../models/walk_record_model.dart';
 import '../providers/walk_provider.dart';
-import '../widgets/circular_timer_widget.dart';
+import '../providers/contacts_provider.dart';
+import '../providers/settings_provider.dart';
 import '../widgets/electric_button.dart';
 
 class ActiveWalkScreen extends StatelessWidget {
   const ActiveWalkScreen({super.key});
 
+  String _formatTime(int totalSeconds) {
+    final mins = (totalSeconds ~/ 60).toString().padLeft(2, '0');
+    final secs = (totalSeconds % 60).toString().padLeft(2, '0');
+    return "$mins:$secs";
+  }
+
   @override
   Widget build(BuildContext context) {
     final walkProvider = Provider.of<WalkProvider>(context);
+    final contactsProvider = Provider.of<ContactsProvider>(context, listen: false);
+    final settingsProvider = Provider.of<SettingsProvider>(context, listen: false);
 
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (walkProvider.isGracePeriod && ModalRoute.of(context)?.settings.name != '/warning') {
-        Navigator.pushReplacementNamed(context, '/warning');
-      } else if (walkProvider.activeWalk?.status == WalkStatus.panic && ModalRoute.of(context)?.settings.name != '/panic') {
-        Navigator.pushReplacementNamed(context, '/panic');
-      } else if (!walkProvider.hasActiveWalk) {
+    if (!walkProvider.hasActiveWalk) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
         Navigator.pushReplacementNamed(context, '/');
-      }
-    });
+      });
+    }
 
     return Scaffold(
       backgroundColor: AppTheme.pitchBlack,
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 40.0),
+          padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 20.0),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                'WALK IN PROGRESS',
-                style: GoogleFonts.spaceMono(
-                  color: AppTheme.electricLime,
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 2.0,
-                ),
+              Column(
+                children: [
+                  const SizedBox(height: 20),
+                  Text(
+                    "WALK IN PROGRESS",
+                    style: GoogleFonts.inter(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                      color: AppTheme.electricLime,
+                      letterSpacing: 2.0,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    "Offline GPS location monitoring active.",
+                    style: GoogleFonts.inter(fontSize: 13, color: AppTheme.mediumGrey),
+                  ),
+                ],
               ),
-              CircularTimerWidget(
-                remainingSeconds: walkProvider.remainingSeconds,
-                totalSeconds: walkProvider.activeWalk?.plannedDuration.inSeconds ?? 1,
+              Center(
+                child: Text(
+                  _formatTime(walkProvider.remainingSeconds),
+                  style: GoogleFonts.spaceMono(
+                    fontSize: 72,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.white,
+                  ),
+                ),
               ),
               Column(
                 children: [
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElectricButton(
-                      text: 'CHECK IN SAFE',
-                      icon: Icons.check_circle_outline_rounded,
-                      backgroundColor: AppTheme.electricLime,
-                      textColor: AppTheme.pitchBlack,
-                      onPressed: () {
-                        walkProvider.checkInSafe();
-                      },
-                    ),
+                  ElectricButton(
+                    text: "I HAVE ARRIVED SAFELY",
+                    icon: Icons.check_circle_outline,
+                    backgroundColor: AppTheme.electricLime,
+                    textColor: AppTheme.pitchBlack,
+                    onPressed: () {
+                      walkProvider.checkInSafe(
+                        userName: settingsProvider.userName,
+                        contacts: contactsProvider.contacts,
+                      );
+                      Navigator.pushReplacementNamed(context, '/');
+                    },
                   ),
-                  const SizedBox(height: 16),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: ElectricButton(
-                          text: '+5 MIN',
-                          icon: Icons.add_alarm_rounded,
-                          backgroundColor: AppTheme.deepCharcoal,
-                          textColor: Colors.white,
-                          onPressed: () => walkProvider.extendWalk(5),
-                        ),
-                      ),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: ElectricButton(
-                          text: 'CANCEL',
-                          icon: Icons.close_rounded,
-                          backgroundColor: AppTheme.deepCharcoal,
-                          textColor: AppTheme.mediumGrey,
-                          onPressed: () => walkProvider.cancelWalk(),
-                        ),
-                      ),
-                    ],
+                  const SizedBox(height: 12),
+                  ElectricButton(
+                    text: "+5 MINUTES EXTENSION",
+                    icon: Icons.add_alarm,
+                    backgroundColor: AppTheme.deepCharcoal,
+                    textColor: AppTheme.electricLime,
+                    onPressed: () => walkProvider.extendWalk(5),
+                  ),
+                  const SizedBox(height: 12),
+                  TextButton(
+                    onPressed: () {
+                      walkProvider.cancelWalk();
+                      Navigator.pushReplacementNamed(context, '/');
+                    },
+                    child: Text(
+                      "Cancel Walk",
+                      style: GoogleFonts.inter(color: AppTheme.mediumGrey),
+                    ),
                   ),
                 ],
               ),

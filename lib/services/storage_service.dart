@@ -4,99 +4,57 @@ import '../models/contact_model.dart';
 import '../models/walk_record_model.dart';
 import '../models/app_settings_model.dart';
 
-/// Low-level wrapper around SharedPreferences for offline JSON persistence.
 class StorageService {
-  static const String _keyContacts = 'ufikile_contacts';
-  static const String _keyWalkHistory = 'ufikile_walk_history';
-  static const String _keyActiveWalk = 'ufikile_active_walk';
-  static const String _keySettings = 'ufikile_settings';
-
   final SharedPreferences _prefs;
 
   StorageService(this._prefs);
 
-  /// Initializes StorageService instance asynchronously
-  static Future<StorageService> init() async {
-    final prefs = await SharedPreferences.getInstance();
-    return StorageService(prefs);
-  }
+  static const String _contactsKey = 'ufikile_contacts';
+  static const String _walkHistoryKey = 'ufikile_walk_history';
+  static const String _settingsKey = 'ufikile_settings';
 
-  // ───────── CONTACTS STORAGE ─────────
-
-  Future<bool> saveContacts(List<Contact> contacts) async {
-    final jsonList = contacts.map((c) => c.toJson()).toList();
-    return await _prefs.setString(_keyContacts, jsonEncode(jsonList));
-  }
-
+  // Contacts
   List<Contact> getContacts() {
-    final jsonString = _prefs.getString(_keyContacts);
-    if (jsonString == null || jsonString.isEmpty) return [];
-
-    try {
-      final List<dynamic> jsonList = jsonDecode(jsonString);
-      return jsonList.map((item) => Contact.fromJson(item as Map<String, dynamic>)).toList();
-    } catch (e) {
-      return [];
-    }
+    final String? jsonString = _prefs.getString(_contactsKey);
+    if (jsonString == null) return [];
+    final List<dynamic> jsonList = jsonDecode(jsonString);
+    return jsonList.map((json) => Contact.fromJson(json)).toList();
   }
 
-  // ───────── WALK HISTORY STORAGE ─────────
-
-  Future<bool> saveWalkHistory(List<WalkRecord> history) async {
-    final jsonList = history.map((w) => w.toJson()).toList();
-    return await _prefs.setString(_keyWalkHistory, jsonEncode(jsonList));
+  Future<void> saveContacts(List<Contact> contacts) async {
+    final String jsonString = jsonEncode(contacts.map((c) => c.toJson()).toList());
+    await _prefs.setString(_contactsKey, jsonString);
   }
 
+  // Walk History
   List<WalkRecord> getWalkHistory() {
-    final jsonString = _prefs.getString(_keyWalkHistory);
-    if (jsonString == null || jsonString.isEmpty) return [];
-
-    try {
-      final List<dynamic> jsonList = jsonDecode(jsonString);
-      return jsonList.map((item) => WalkRecord.fromJson(item as Map<String, dynamic>)).toList();
-    } catch (e) {
-      return [];
-    }
+    final String? jsonString = _prefs.getString(_walkHistoryKey);
+    if (jsonString == null) return [];
+    final List<dynamic> jsonList = jsonDecode(jsonString);
+    return jsonList.map((json) => WalkRecord.fromJson(json)).toList();
   }
 
-  // ───────── ACTIVE WALK STORAGE ─────────
-
-  Future<bool> saveActiveWalk(WalkRecord? walk) async {
-    if (walk == null) {
-      return await _prefs.remove(_keyActiveWalk);
-    }
-    return await _prefs.setString(_keyActiveWalk, jsonEncode(walk.toJson()));
+  Future<void> saveWalkRecord(WalkRecord record) async {
+    final history = getWalkHistory();
+    history.insert(0, record);
+    final String jsonString = jsonEncode(history.map((w) => w.toJson()).toList());
+    await _prefs.setString(_walkHistoryKey, jsonString);
   }
 
-  WalkRecord? getActiveWalk() {
-    final jsonString = _prefs.getString(_keyActiveWalk);
-    if (jsonString == null || jsonString.isEmpty) return null;
-
-    try {
-      final Map<String, dynamic> jsonMap = jsonDecode(jsonString);
-      return WalkRecord.fromJson(jsonMap);
-    } catch (e) {
-      return null;
-    }
+  Future<void> clearHistory() async {
+    await _prefs.remove(_walkHistoryKey);
   }
 
-  // ───────── APP SETTINGS STORAGE ─────────
-
-  Future<bool> saveSettings(AppSettings settings) async {
-    return await _prefs.setString(_keySettings, jsonEncode(settings.toJson()));
-  }
-
+  // Settings
   AppSettings getSettings() {
-    final jsonString = _prefs.getString(_keySettings);
-    if (jsonString == null || jsonString.isEmpty) {
-      return AppSettings.defaults();
-    }
+    final String? jsonString = _prefs.getString(_settingsKey);
+    if (jsonString == null) return AppSettings.defaults();
+    final Map<String, dynamic> jsonMap = jsonDecode(jsonString);
+    return AppSettings.fromJson(jsonMap);
+  }
 
-    try {
-      final Map<String, dynamic> jsonMap = jsonDecode(jsonString);
-      return AppSettings.fromJson(jsonMap);
-    } catch (e) {
-      return AppSettings.defaults();
-    }
+  Future<void> saveSettings(AppSettings settings) async {
+    final String jsonString = jsonEncode(settings.toJson());
+    await _prefs.setString(_settingsKey, jsonString);
   }
 }

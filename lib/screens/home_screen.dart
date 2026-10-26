@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:permission_handler/permission_handler.dart';
 import '../core/theme/app_theme.dart';
-import '../models/walk_record_model.dart';
-import '../providers/contacts_provider.dart';
 import '../providers/walk_provider.dart';
+import '../providers/contacts_provider.dart';
+import '../providers/settings_provider.dart';
 import '../widgets/electric_button.dart';
+import '../models/walk_record_model.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -15,18 +17,154 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  double _durationMinutes = 15;
+  double _durationMinutes = 15.0;
+
+  @override
+  void initState() {
+    super.initState();
+    _requestPermissions();
+  }
+
+  Future<void> _requestPermissions() async {
+    await [
+      Permission.sms,
+      Permission.locationWhenInUse,
+    ].request();
+  }
+
+  void _showRegistrationDialog(BuildContext context, SettingsProvider settingsProvider) {
+    final controller = TextEditingController(text: settingsProvider.userName);
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => AlertDialog(
+        backgroundColor: AppTheme.deepCharcoal,
+        title: Text(
+          "WELCOME TO UFIKILE",
+          style: GoogleFonts.inter(fontWeight: FontWeight.bold, color: AppTheme.electricLime),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              "Please enter your name so emergency contacts know who is traveling.",
+              style: GoogleFonts.inter(color: AppTheme.mediumGrey, fontSize: 13),
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              controller: controller,
+              style: const TextStyle(color: Colors.white),
+              decoration: InputDecoration(
+                labelText: "Your Name",
+                labelStyle: const TextStyle(color: AppTheme.mediumGrey),
+                focusedBorder: const OutlineInputBorder(borderSide: BorderSide(color: AppTheme.electricLime)),
+                enabledBorder: OutlineInputBorder(borderSide: BorderSide(color: AppTheme.mediumGrey.withValues(alpha: 0.5))),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              if (controller.text.trim().isNotEmpty) {
+                settingsProvider.setUserName(controller.text.trim());
+                Navigator.pop(context);
+              }
+            },
+            child: Text("SAVE NAME", style: GoogleFonts.inter(color: AppTheme.electricLime, fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showDestinationDialog(BuildContext context, WalkProvider walkProvider, ContactsProvider contactsProvider, SettingsProvider settingsProvider) {
+    final destinationController = TextEditingController(text: "Home");
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppTheme.deepCharcoal,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (context) => Padding(
+        padding: EdgeInsets.only(
+          left: 24,
+          right: 24,
+          top: 24,
+          bottom: MediaQuery.of(context).viewInsets.bottom + 24,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              "WHERE ARE YOU GOING?",
+              style: GoogleFonts.inter(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.white),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: destinationController,
+              style: const TextStyle(color: Colors.white),
+              decoration: InputDecoration(
+                labelText: "Destination Name",
+                labelStyle: const TextStyle(color: AppTheme.mediumGrey),
+                focusedBorder: const OutlineInputBorder(borderSide: BorderSide(color: AppTheme.electricLime)),
+                enabledBorder: OutlineInputBorder(borderSide: BorderSide(color: AppTheme.mediumGrey.withValues(alpha: 0.5))),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              children: ["Home", "Work", "Campus", "Store"].map((preset) {
+                return ActionChip(
+                  label: Text(preset, style: const TextStyle(color: Colors.white, fontSize: 12)),
+                  backgroundColor: AppTheme.pitchBlack,
+                  onPressed: () => destinationController.text = preset,
+                );
+              }).toList(),
+            ),
+            const SizedBox(height: 20),
+            ElectricButton(
+              text: "CONFIRM & START TRIP",
+              icon: Icons.send_rounded,
+              backgroundColor: AppTheme.electricLime,
+              textColor: AppTheme.pitchBlack,
+              onPressed: () {
+                final dest = destinationController.text.trim().isNotEmpty ? destinationController.text.trim() : "their destination";
+                Navigator.pop(context);
+                walkProvider.startWalk(
+                  durationMinutes: _durationMinutes.toInt(),
+                  destination: dest,
+                  userName: settingsProvider.userName,
+                  contacts: contactsProvider.contacts,
+                );
+                Navigator.pushReplacementNamed(context, '/active-walk');
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final walkProvider = Provider.of<WalkProvider>(context);
     final contactsProvider = Provider.of<ContactsProvider>(context);
+    final settingsProvider = Provider.of<SettingsProvider>(context);
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (walkProvider.hasActiveWalk && walkProvider.activeWalk?.status != WalkStatus.panic && walkProvider.activeWalk?.status != WalkStatus.expired) {
-        Navigator.pushReplacementNamed(context, '/active-walk');
-      } else if (walkProvider.activeWalk?.status == WalkStatus.panic) {
-        Navigator.pushReplacementNamed(context, '/panic');
+      if (!settingsProvider.isRegistered) {
+        _showRegistrationDialog(context, settingsProvider);
+      } else if (walkProvider.hasActiveWalk &&
+          walkProvider.activeWalk?.status != WalkStatus.panic &&
+          walkProvider.activeWalk?.status != WalkStatus.expired) {
+        if (walkProvider.isGracePeriod) {
+          Navigator.pushReplacementNamed(context, '/warning');
+        } else {
+          Navigator.pushReplacementNamed(context, '/active-walk');
+        }
       }
     });
 
@@ -35,114 +173,121 @@ class _HomeScreenState extends State<HomeScreen> {
       appBar: AppBar(
         backgroundColor: AppTheme.pitchBlack,
         elevation: 0,
-        title: Text(
-          'UFIKILE',
-          style: GoogleFonts.spaceMono(
-            fontSize: 24,
-            fontWeight: FontWeight.w900,
-            color: AppTheme.electricLime,
-            letterSpacing: 2.0,
-          ),
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              "UFIKILE",
+              style: GoogleFonts.inter(fontWeight: FontWeight.w900, letterSpacing: 3.0, color: AppTheme.electricLime),
+            ),
+            if (settingsProvider.userName.isNotEmpty)
+              Text(
+                "User: ${settingsProvider.userName}",
+                style: GoogleFonts.inter(fontSize: 11, color: AppTheme.mediumGrey),
+              ),
+          ],
         ),
         actions: [
           IconButton(
-            icon: const Icon(Icons.shield_outlined, color: Colors.white),
-            onPressed: () => Navigator.pushNamed(context, '/contacts'),
+            icon: const Icon(Icons.person_outline, color: Colors.white),
+            onPressed: () => _showRegistrationDialog(context, settingsProvider),
           ),
           IconButton(
-            icon: const Icon(Icons.history_rounded, color: Colors.white),
+            icon: const Icon(Icons.history, color: Colors.white),
             onPressed: () => Navigator.pushNamed(context, '/history'),
+          ),
+          IconButton(
+            icon: const Icon(Icons.people_outline, color: Colors.white),
+            onPressed: () => Navigator.pushNamed(context, '/contacts'),
           ),
         ],
       ),
-      body: Padding(
-        padding: const EdgeInsets.all(24.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            const Spacer(),
-            Text(
-              'SET SAFETY TIMER',
-              style: GoogleFonts.spaceMono(
-                color: AppTheme.mediumGrey,
-                fontSize: 14,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 1.5,
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 16.0),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    "Set Safe Walk Timer",
+                    style: GoogleFonts.inter(fontSize: 22, fontWeight: FontWeight.bold, color: Colors.white),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    "Automatic SMS notifications & offline satellite location tracking.",
+                    style: GoogleFonts.inter(fontSize: 14, color: AppTheme.mediumGrey),
+                  ),
+                ],
               ),
-            ),
-            const SizedBox(height: 24),
-            Text(
-              '${_durationMinutes.toInt()} MIN',
-              style: AppTheme.timerTextStyle,
-            ),
-            const SizedBox(height: 16),
-            SliderTheme(
-              data: SliderThemeData(
-                activeTrackColor: AppTheme.electricLime,
-                inactiveTrackColor: AppTheme.mediumGrey.withValues(alpha: 0.3),
-                thumbColor: AppTheme.electricLime,
-                overlayColor: AppTheme.electricLime.withValues(alpha: 0.2),
-                trackHeight: 8.0,
-                thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 16.0),
-              ),
-              child: Slider(
-                value: _durationMinutes,
-                min: 5,
-                max: 120,
-                divisions: 23,
-                onChanged: (value) {
-                  setState(() {
-                    _durationMinutes = value;
-                  });
-                },
-              ),
-            ),
-            const Spacer(),
-            if (contactsProvider.allPhoneNumbers.isEmpty)
-              Container(
-                padding: const EdgeInsets.all(16),
-                margin: const EdgeInsets.only(bottom: 24),
-                decoration: BoxDecoration(
-                  color: AppTheme.warmAmber.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: AppTheme.warmAmber.withValues(alpha: 0.5)),
-                ),
-                child: Row(
+              Center(
+                child: Column(
                   children: [
-                    const Icon(Icons.warning_amber_rounded, color: AppTheme.warmAmber),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        'No emergency contacts saved. Add contacts to enable SMS alerts.',
-                        style: GoogleFonts.inter(
-                          color: AppTheme.warmAmber,
-                          fontSize: 12,
-                        ),
-                      ),
+                    Text(
+                      "${_durationMinutes.toInt()}",
+                      style: GoogleFonts.spaceMono(fontSize: 80, fontWeight: FontWeight.bold, color: AppTheme.electricLime),
+                    ),
+                    Text(
+                      "MINUTES",
+                      style: GoogleFonts.inter(fontSize: 16, fontWeight: FontWeight.w600, color: AppTheme.mediumGrey, letterSpacing: 2.0),
+                    ),
+                    const SizedBox(height: 24),
+                    Slider(
+                      value: _durationMinutes,
+                      min: 1.0,
+                      max: 60.0,
+                      divisions: 59,
+                      activeColor: AppTheme.electricLime,
+                      inactiveColor: AppTheme.deepCharcoal,
+                      onChanged: (val) {
+                        setState(() {
+                          _durationMinutes = val;
+                        });
+                      },
                     ),
                   ],
                 ),
               ),
-            SizedBox(
-              width: double.infinity,
-              child: ElectricButton(
-                text: 'START WALK',
-                icon: Icons.directions_walk_rounded,
-                onPressed: () {
-                  if (contactsProvider.allPhoneNumbers.isEmpty) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Please add an emergency contact first.')),
-                    );
-                    Navigator.pushNamed(context, '/contacts');
-                    return;
-                  }
-                  walkProvider.startWalk('Unknown Destination', _durationMinutes.toInt());
-                  Navigator.pushReplacementNamed(context, '/active-walk');
-                },
+              Column(
+                children: [
+                  if (contactsProvider.contacts.isEmpty)
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      margin: const EdgeInsets.only(bottom: 12),
+                      decoration: BoxDecoration(
+                        color: AppTheme.warmAmber.withValues(alpha: 0.15),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: AppTheme.warmAmber),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.warning_amber_rounded, color: AppTheme.warmAmber),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              "No emergency contacts added yet.",
+                              style: GoogleFonts.inter(color: AppTheme.warmAmber, fontSize: 13),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ElectricButton(
+                    text: "START SAFE WALK",
+                    icon: Icons.directions_walk,
+                    backgroundColor: AppTheme.electricLime,
+                    textColor: AppTheme.pitchBlack,
+                    onPressed: () {
+                      _showDestinationDialog(context, walkProvider, contactsProvider, settingsProvider);
+                    },
+                  ),
+                ],
               ),
-            ),
-            const SizedBox(height: 48),
-          ],
+            ],
+          ),
         ),
       ),
     );

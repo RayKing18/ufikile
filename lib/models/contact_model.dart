@@ -2,15 +2,15 @@ class Contact {
   final String id;
   final String name;
   final String phoneNumber;
-  final String relationship;
+  final String relationship; // e.g. Mom, Partner, Friend, Brother
   final bool isPrimary;
 
   Contact({
     required this.id,
     required this.name,
     required this.phoneNumber,
-    required this.relationship,
-    this.isPrimary = true,
+    this.relationship = 'Contact',
+    this.isPrimary = false,
   });
 
   Map<String, dynamic> toJson() => {
@@ -25,8 +25,8 @@ class Contact {
         id: json['id'] as String,
         name: json['name'] as String,
         phoneNumber: json['phoneNumber'] as String,
-        relationship: json['relationship'] as String,
-        isPrimary: json['isPrimary'] as bool? ?? true,
+        relationship: (json['relationship'] as String?) ?? 'Contact',
+        isPrimary: json['isPrimary'] as bool? ?? false,
       );
 
   Contact copyWith({
