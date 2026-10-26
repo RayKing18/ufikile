@@ -13,6 +13,7 @@ class WalkProvider extends ChangeNotifier {
   Timer? _timer;
   int _remainingSeconds = 0;
   bool _isGracePeriod = false;
+  String _lastSmsStatus = "";
 
   WalkProvider(this._storageService);
 
@@ -20,6 +21,7 @@ class WalkProvider extends ChangeNotifier {
   int get remainingSeconds => _remainingSeconds;
   bool get isGracePeriod => _isGracePeriod;
   bool get hasActiveWalk => _activeWalk != null;
+  String get lastSmsStatus => _lastSmsStatus;
 
   List<WalkRecord> get history => _storageService.getWalkHistory();
   int get totalWalks => history.length;
@@ -38,10 +40,10 @@ class WalkProvider extends ChangeNotifier {
     String displayName = userName.trim().isNotEmpty ? userName.trim() : "Your contact";
     String destText = destination.trim().isNotEmpty ? destination.trim() : "their location";
 
-    // 1. INSTANT SMS DISPATCH (No waiting for GPS)
+    // 1. INSTANT SMS DISPATCH
     for (Contact contact in contacts) {
       String msg = "$displayName has started a walk/travel to $destText (estimated duration $durationMinutes mins). They have set you as their safety contact.";
-      SmsService.sendDirectSms(contact.phoneNumber, msg);
+      _lastSmsStatus = await SmsService.sendDirectSms(contact.phoneNumber, msg);
     }
 
     _activeWalk = WalkRecord(
@@ -94,7 +96,7 @@ class WalkProvider extends ChangeNotifier {
     });
   }
 
-  void _triggerGracePeriod(String userName, List<Contact> contacts) {
+  void _triggerGracePeriod(String userName, List<Contact> contacts) async {
     _isGracePeriod = true;
     _remainingSeconds = 60;
     
@@ -102,7 +104,7 @@ class WalkProvider extends ChangeNotifier {
     String nonResponseMsg = "SAFETY ALERT (UFIKILE): $displayName did not respond to their safety checkup! Please contact them immediately and check on them.";
     
     for (Contact contact in contacts) {
-      SmsService.sendDirectSms(contact.phoneNumber, nonResponseMsg);
+      _lastSmsStatus = await SmsService.sendDirectSms(contact.phoneNumber, nonResponseMsg);
     }
 
     if (_activeWalk != null) {
@@ -142,7 +144,7 @@ class WalkProvider extends ChangeNotifier {
     for (Contact contact in contacts) {
       String rel = contact.relationship.trim().isNotEmpty ? contact.relationship.trim() : "contact";
       String safeMsg = "Your $rel $displayName has arrived safely at their location! Thank you.";
-      SmsService.sendDirectSms(contact.phoneNumber, safeMsg);
+      _lastSmsStatus = await SmsService.sendDirectSms(contact.phoneNumber, safeMsg);
     }
 
     if (_activeWalk != null) {
@@ -174,14 +176,12 @@ class WalkProvider extends ChangeNotifier {
     _timer?.cancel();
     String displayName = userName.trim().isNotEmpty ? userName.trim() : "Your contact";
 
-    // 1. Fetch GPS location rapidly
     String panicLocation = await LocationService.getFastLocationUrl();
 
-    // 2. DISPATCH EMERGENCY SMS IMMEDIATELY
     for (Contact contact in contacts) {
       String rel = contact.relationship.trim().isNotEmpty ? contact.relationship.trim() : "contact";
       String panicMsg = "EMERGENCY ALERT! Your $rel $displayName requested immediate help! GPS location: $panicLocation";
-      SmsService.sendDirectSms(contact.phoneNumber, panicMsg);
+      _lastSmsStatus = await SmsService.sendDirectSms(contact.phoneNumber, panicMsg);
     }
 
     if (_activeWalk != null) {
