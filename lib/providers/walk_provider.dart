@@ -40,10 +40,10 @@ class WalkProvider extends ChangeNotifier {
     String displayName = userName.trim().isNotEmpty ? userName.trim() : "Your contact";
     String destText = destination.trim().isNotEmpty ? destination.trim() : "their location";
 
-    // 1. INSTANT SMS DISPATCH
+    // 1. INSTANT HYBRID DISPATCH (Cellular SMS -> WhatsApp -> SMS Intent)
     for (Contact contact in contacts) {
       String msg = "$displayName has started a walk/travel to $destText (estimated duration $durationMinutes mins). They have set you as their safety contact.";
-      _lastSmsStatus = await SmsService.sendDirectSms(contact.phoneNumber, msg);
+      _lastSmsStatus = await SmsService.sendHybridAlert(phoneNumber: contact.phoneNumber, message: msg);
     }
 
     _activeWalk = WalkRecord(
@@ -104,7 +104,7 @@ class WalkProvider extends ChangeNotifier {
     String nonResponseMsg = "SAFETY ALERT (UFIKILE): $displayName did not respond to their safety checkup! Please contact them immediately and check on them.";
     
     for (Contact contact in contacts) {
-      _lastSmsStatus = await SmsService.sendDirectSms(contact.phoneNumber, nonResponseMsg);
+      _lastSmsStatus = await SmsService.sendHybridAlert(phoneNumber: contact.phoneNumber, message: nonResponseMsg);
     }
 
     if (_activeWalk != null) {
@@ -144,7 +144,7 @@ class WalkProvider extends ChangeNotifier {
     for (Contact contact in contacts) {
       String rel = contact.relationship.trim().isNotEmpty ? contact.relationship.trim() : "contact";
       String safeMsg = "Your $rel $displayName has arrived safely at their location! Thank you.";
-      _lastSmsStatus = await SmsService.sendDirectSms(contact.phoneNumber, safeMsg);
+      _lastSmsStatus = await SmsService.sendHybridAlert(phoneNumber: contact.phoneNumber, message: safeMsg);
     }
 
     if (_activeWalk != null) {
@@ -181,7 +181,7 @@ class WalkProvider extends ChangeNotifier {
     for (Contact contact in contacts) {
       String rel = contact.relationship.trim().isNotEmpty ? contact.relationship.trim() : "contact";
       String panicMsg = "EMERGENCY ALERT! Your $rel $displayName requested immediate help! GPS location: $panicLocation";
-      _lastSmsStatus = await SmsService.sendDirectSms(contact.phoneNumber, panicMsg);
+      _lastSmsStatus = await SmsService.sendHybridAlert(phoneNumber: contact.phoneNumber, message: panicMsg);
     }
 
     if (_activeWalk != null) {
